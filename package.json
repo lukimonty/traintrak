@@ -1,0 +1,14 @@
+{
+  "name": "train-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Live Sydney Trains, Metro and Light Rail departures for the trips you take often.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "demo": "DEMO=1 node server.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED"
+}
