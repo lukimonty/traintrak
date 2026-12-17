@@ -21,6 +21,22 @@ To get a free API key, register at the [TfNSW Open Data Hub](https://opendata.tr
 | `DEMO` | unset | Set it to `1` to force demo mode even when a key is set. |
 | `PORT` | `3000` | HTTP port. |
 
+## Deploy to Vercel
+
+This repo is ready for Vercel's free Hobby plan. It's a personal, non-commercial project, so it qualifies.
+
+1. On [vercel.com](https://vercel.com), go to **Add New… → Project** and import this GitHub repository. Leave the settings as they are; `vercel.json` already sets them.
+2. Under **Environment Variables**, add `TFNSW_API_KEY` with your Open Data Hub key. Without it the site runs in demo mode.
+3. Click **Deploy**. Your link is `https://<project>.vercel.app`.
+4. On your iPhone, open the link in Safari, then tap **Share → Add to Home Screen**.
+
+Every push to `main` deploys again automatically. If you add or change the key later, redeploy (Deployments → ⋯ → Redeploy) so it takes effect.
+
+How it runs there:
+- `public/` is served as static files.
+- `api/*.js` are Vercel Functions, set to run in Sydney (`syd1`). They share `lib/api.js` with the local server.
+- Departure results are cached on Vercel's network for 30 seconds (`Vercel-CDN-Cache-Control`), so most loads don't reach the function or TfNSW. Station searches are cached for a day.
+
 ## What's in it (mapped to the PRD)
 
 **Must have**
@@ -53,6 +69,7 @@ browser (public/)  ──/api/*──▶  server.js  ──▶  api.transport.ns
                                   └─ lib/normalize.js → small JSON for the app
 ```
 
+- `lib/api.js` holds the `/api` routes and caching, used by both `server.js` and the Vercel functions in `api/`.
 - `lib/tfnsw.js` is the Trip Planner client (`stop_finder`, `coord`, `trip`). It excludes bus, coach, ferry and school-bus trips.
 - `lib/demo.js` is a small made-up network that answers with the same rapidJSON shapes, so demo mode uses the same code paths as live mode.
 - `lib/normalize.js` turns rapidJSON into the app's shape: platforms, delays, cancellations, walks, alerts and colours.
