@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Train Tracker</title>
+  <meta name="description" content="Live Sydney Trains, Metro and Light Rail departures for the trips you take often.">
+  <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131417" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Trains">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div id="offline-banner" class="banner banner-offline" role="status" hidden>You're offline. Times shown are saved copies and not live.</div>
+  <div id="demo-banner" class="banner banner-demo" hidden>Demo mode: made-up times. Add a Transport for NSW API key on the server for live data.</div>
+
+  <main id="main">
+    <!-- Home -->
+    <section id="view-home" class="view" aria-labelledby="home-title">
+      <header class="topbar">
+        <h1 id="home-title" class="brand"><span class="brand-mark" aria-hidden="true"></span>Train Tracker</h1>
+        <button id="edit-saved" class="btn-text" type="button" hidden aria-pressed="false">Edit</button>
+      </header>
+
+      <div id="saved-section" hidden>
+        <h2 class="section-title">Saved trips</h2>
+        <ol id="saved-list" class="saved-list"></ol>
+        <p id="saved-updated" class="meta"></p>
+      </div>
+
+      <form id="search-form" class="card search" autocomplete="off" novalidate>
+        <h2 class="section-title" id="search-title">Plan a trip</h2>
+        <div class="od">
+          <div class="field">
+            <label for="from-input">From</label>
+            <div class="input-wrap">
+              <input id="from-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="from-list" placeholder="Station or stop" spellcheck="false" autocapitalize="words" enterkeyhint="next">
+              <button id="nearest-btn" class="icon-btn" type="button" aria-label="Use nearest station" title="Use nearest station">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" fill="currentColor"/></svg>
+              </button>
+            </div>
+            <ul id="from-list" class="suggestions" role="listbox" aria-label="From suggestions" hidden></ul>
+          </div>
+          <button id="swap-btn" class="swap" type="button" aria-label="Swap origin and destination">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v13.2l-3.3-3.3-1.4 1.4L8 21l5.7-5.7-1.4-1.4L9 17.2V4H7Zm9 16V6.8l3.3 3.3 1.4-1.4L15 3 9.3 8.7l1.4 1.4L14 6.8V20h2Z" fill="currentColor"/></svg>
+          </button>
+          <div class="field">
+            <label for="to-input">To</label>
+            <div class="input-wrap">
+              <input id="to-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="to-list" placeholder="Station or stop" spellcheck="false" autocapitalize="words" enterkeyhint="search">
+            </div>
+            <ul id="to-list" class="suggestions" role="listbox" aria-label="To suggestions" hidden></ul>
+          </div>
+        </div>
+        <p id="nearest-note" class="meta" role="status"></p>
+        <fieldset class="when">
+          <legend class="sr-only">When</legend>
+          <label class="seg"><input type="radio" name="when" value="now" checked><span>Leave now</span></label>
+          <label class="seg"><input type="radio" name="when" value="later"><span>Leave later</span></label>
+          <input id="when-input" type="datetime-local" aria-label="Departure date and time" hidden>
+        </fieldset>
+        <p id="search-error" class="error" role="alert"></p>
+        <button class="btn-primary" type="submit">Show departures</button>
+      </form>
+
+      <footer class="foot">
+        <button id="backup-btn" class="btn-text" type="button">Back up or move saved trips</button>
+        <p>Data © Transport for NSW, <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>. A personal, non-commercial project.</p>
+      </footer>
+    </section>
+
+    <!-- Results -->
+    <section id="view-results" class="view" aria-labelledby="results-title" hidden>
+      <header class="topbar results-bar">
+        <button id="back-btn" class="icon-btn" type="button" aria-label="Back">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z" fill="currentColor"/></svg>
+        </button>
+        <h1 id="results-title" class="results-title"></h1>
+        <button id="reverse-btn" class="icon-btn" type="button" aria-label="Reverse trip" title="Return journey">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v13.2l-3.3-3.3-1.4 1.4L8 21l5.7-5.7-1.4-1.4L9 17.2V4H7Zm9 16V6.8l3.3 3.3 1.4-1.4L15 3 9.3 8.7l1.4 1.4L14 6.8V20h2Z" fill="currentColor"/></svg>
+        </button>
+        <button id="save-btn" class="icon-btn" type="button" aria-label="Save trip" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="star" d="m12 17.3 6.2 3.7-1.6-7 5.4-4.7-7.1-.6L12 2 9.1 8.7 2 9.3l5.4 4.7-1.6 7z"/></svg>
+        </button>
+      </header>
+      <p id="results-when" class="meta results-when"></p>
+      <div id="results-alerts"></div>
+      <ol id="results-list" class="departures" aria-live="polite" aria-busy="false"></ol>
+      <div class="updated-row">
+        <p id="results-updated" class="meta"></p>
+        <button id="refresh-btn" class="btn-text" type="button">Refresh</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="save-dialog" aria-labelledby="save-dialog-title">
+    <form method="dialog" class="dialog-body">
+      <h2 id="save-dialog-title">Save this trip</h2>
+      <label for="save-name">Name</label>
+      <input id="save-name" type="text" maxlength="30" required enterkeyhint="done">
+      <div class="chips" id="name-chips">
+        <button type="button" class="chip">Work</button><button type="button" class="chip">Home</button><button type="button" class="chip">Uni</button><button type="button" class="chip">School</button>
+      </div>
+      <div class="dialog-actions">
+        <button value="cancel" class="btn-text" formnovalidate>Cancel</button>
+        <button value="save" class="btn-primary" id="save-confirm">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="rename-dialog" aria-labelledby="rename-title">
+    <form method="dialog" class="dialog-body">
+      <h2 id="rename-title">Rename trip</h2>
+      <label for="rename-input">Name</label>
+      <input id="rename-input" type="text" maxlength="30" required>
+      <div class="dialog-actions">
+        <button value="cancel" class="btn-text" formnovalidate>Cancel</button>
+        <button value="save" class="btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="backup-dialog" aria-labelledby="backup-title">
+    <form method="dialog" class="dialog-body">
+      <h2 id="backup-title">Back up saved trips</h2>
+      <p>Open this link on another phone or browser to copy your saved trips there. Keep it somewhere safe in case you clear your browser data.</p>
+      <label for="backup-link">Link</label>
+      <input id="backup-link" type="text" readonly>
+      <p id="backup-status" class="meta" role="status"></p>
+      <div class="dialog-actions">
+        <button value="close" class="btn-text">Close</button>
+        <button type="button" class="btn-primary" id="backup-copy">Copy link</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

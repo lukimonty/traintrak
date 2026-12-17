@@ -1,0 +1,24 @@
+{
+  "_source": "Transport for NSW published line and mode colours. Add new lines here; no code changes needed.",
+  "modes": {
+    "train": { "name": "Sydney Trains", "colour": "#F6891F", "productClasses": [1] },
+    "metro": { "name": "Sydney Metro", "colour": "#168388", "productClasses": [2] },
+    "lightrail": { "name": "Sydney Light Rail", "colour": "#EE343F", "productClasses": [4] }
+  },
+  "lines": {
+    "T1": { "mode": "train", "colour": "#F99D1C" },
+    "T2": { "mode": "train", "colour": "#0098CD" },
+    "T3": { "mode": "train", "colour": "#F37021" },
+    "T4": { "mode": "train", "colour": "#005AA3" },
+    "T5": { "mode": "train", "colour": "#C4258F" },
+    "T6": { "mode": "train", "colour": "#7C3E21" },
+    "T7": { "mode": "train", "colour": "#6F818E" },
+    "T8": { "mode": "train", "colour": "#00954C" },
+    "T9": { "mode": "train", "colour": "#D11F2F" },
+    "M1": { "mode": "metro", "colour": "#168388" },
+    "L1": { "mode": "lightrail", "colour": "#BE1622", "name": "Dulwich Hill" },
+    "L2": { "mode": "lightrail", "colour": "#DD1E25", "name": "Randwick" },
+    "L3": { "mode": "lightrail", "colour": "#781140", "name": "Kingsford" },
+    "L4": { "mode": "lightrail", "colour": "#BB2043", "name": "Westmead & Carlingford" }
+  }
+}
