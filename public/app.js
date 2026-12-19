@@ -36,7 +36,7 @@ function countdown(ms) {
   const mins = Math.round((ms - Date.now()) / 60_000);
   if (mins <= 0) return { text: 'Now', html: 'Now', label: 'departing now' };
   if (mins < 60) return { text: `${mins} min`, html: `${mins}<small>min</small>`, label: `in ${mins} minute${mins === 1 ? '' : 's'}` };
-  return { text: clock(ms), html: esc(clock(ms)), label: `at ${clock(ms)}` };
+  return { text: clock(ms), html: esc(clock(ms)), label: `at ${clock(ms)}`, isClock: true };
 }
 
 function statusText(t) {
@@ -406,6 +406,13 @@ async function refreshResults() {
 function renderResults() {
   const cur = state.current;
   if (!cur) return;
+  const view = $('#view-results') || document;
+  const openKeys = new Set([...view.querySelectorAll('details[data-key][open]')].map((d) => d.dataset.key));
+  drawResults(cur);
+  for (const d of view.querySelectorAll('details[data-key]')) if (openKeys.has(d.dataset.key)) d.open = true;
+}
+
+function drawResults(cur) {
   $('#results-title').innerHTML = `<span>${esc(cur.from.name)}</span><span class="arrow">to ${esc(cur.to.name)}</span>`;
   document.title = `${cur.from.name} to ${cur.to.name} · Train Tracker`;
   const saved = findSaved(cur.from.id, cur.to.id);
@@ -427,10 +434,12 @@ function renderResults() {
   // Alerts across all results, shown once at the top.
   const seen = new Set();
   const alerts = trips.flatMap((t) => t.alerts).filter((a) => !seen.has(a.id) && seen.add(a.id));
-  $('#results-alerts').innerHTML = alerts.length ? `<div class="alerts">${alerts.map((a) => `<details class="alert">
+  $('#results-alerts').innerHTML = alerts.length ? `<details class="alert-group" data-key="all-alerts">
+      <summary>${ALERT_SVG}<span>${alertCount(alerts.length)}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 16 6-6-1.4-1.4-4.6 4.6-4.6-4.6L6 10z"/></svg></summary>
+      <div class="alerts">${alerts.map((a) => `<details class="alert" data-key="all-${esc(a.id)}">
       <summary>${ALERT_SVG}<span>${esc(a.title)}</span></summary>
       ${a.body ? `<p>${esc(a.body)}</p>` : ''}${a.url ? `<p><a href="${esc(a.url)}" target="_blank" rel="noopener">More information</a></p>` : ''}
-    </details>`).join('')}</div>` : '';
+    </details>`).join('')}</div></details>` : '';
 
   if (!trips.length) {
     list.innerHTML = `<li class="card empty-state">${r.error ? `${esc(r.error)}. Tap Refresh to try again.` : 'No train, metro or light rail services found for this trip.'}</li>`;
@@ -445,15 +454,18 @@ function renderResults() {
         <button class="dep-btn" type="button" data-id="${esc(t.id)}" aria-expanded="${open}" aria-controls="dep-${i}">
           <span class="dep-when">
             <span class="big-time" aria-label="${cd.label}">${cd.html}</span>
-            <span class="clock">${delayed ? `<s aria-label="scheduled ${clock(t.depPlanned)}">${clock(t.depPlanned)}</s> ${clock(t.depEstimated)}` : clock(depTime(t))}</span>
+            ${delayed ? `<span class="clock"><s aria-label="scheduled ${clock(t.depPlanned)}">${clock(t.depPlanned)}</s> ${clock(t.depEstimated)}</span>`
+              : cd.isClock ? '' : `<span class="clock">${clock(depTime(t))}</span>`}
           </span>
           <span class="dep-info">
             ${legsRow(t)}
             <span class="dep-sub">${first?.towards ? `<span>to ${esc(first.towards)}</span>` : ''}<span>${changes}</span><span>${t.durationMin} min</span><span>arr ${clock(t.arrive)}</span></span>
           </span>
           <span class="dep-right">
-            ${statusHtml(t)}
             ${t.platform ? `<span class="plat">Plat ${esc(t.platform)}</span>` : ''}
+            ${statusHtml(t)}
+          </span>
+          <span class="dep-icons">
             ${t.alerts.length ? `<span class="alert-line" style="margin:0">${ALERT_SVG}<span class="sr-only">Has service alerts</span></span>` : ''}
             <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 16 6-6-1.4-1.4-4.6 4.6-4.6-4.6L6 10z"/></svg>
           </span>
@@ -469,8 +481,23 @@ function renderResults() {
     : updated ? `Not live: saved copy from ${updated}` : (r.error || 'Live data unavailable');
 }
 
+const alertCount = (n) => `${n} service alert${n === 1 ? '' : 's'}`;
+
+function legStop(time, name, platform) {
+  return `<div class="leg-stop"><b class="leg-time">${clock(time)}</b><span class="leg-name">${esc(name)}</span>${platform ? `<span class="plat-pill">Plat ${esc(platform)}</span>` : ''}</div>`;
+}
+
+function legAlerts(t, li, alerts) {
+  const seen = new Set();
+  const list = alerts.filter((a) => { const k = a.id || a.title; return !seen.has(k) && seen.add(k); });
+  if (!list.length) return '';
+  return `<details class="leg-alerts" data-key="${esc(`${t.id}-${li}-alerts`)}">
+    <summary>${ALERT_SVG}<span>${alertCount(list.length)}</span></summary>
+    <ul>${list.map((a) => `<li>${esc(a.title)}</li>`).join('')}</ul></details>`;
+}
+
 function legsDetail(t) {
-  return t.legs.map((leg) => {
+  return t.legs.map((leg, li) => {
     if (leg.mode === 'walk') {
       return `<div class="leg leg-walk"><span class="leg-stripe"></span><div><div class="leg-head walk">${WALK_SVG}<span>Walk ${leg.durationMin} min to ${esc(leg.to)}</span></div></div></div>`;
     }
@@ -480,12 +507,12 @@ function legsDetail(t) {
     return `<div class="leg"><span class="leg-stripe" style="background:${esc(leg.line.colour)}"></span><div>
       <div class="leg-head">${modeIcon(leg.line.mode || leg.mode)}${lineBadge(leg.line)}<span>${esc(leg.towards ? `to ${leg.towards}` : leg.lineName)}</span>${leg.cancelled ? '<span class="status status-cancelled">Cancelled</span>' : ''}</div>
       <div class="leg-times">
-        <span><b>${clock(dep)}</b> ${esc(leg.from)}${leg.platform ? `, Platform ${esc(leg.platform)}` : ''}</span>
-        <span><b>${clock(arr)}</b> ${esc(leg.to)}${leg.arrivalPlatform ? `, Platform ${esc(leg.arrivalPlatform)}` : ''}</span>
+        ${legStop(dep, leg.from, leg.platform)}
+        ${legStop(arr, leg.to, leg.arrivalPlatform)}
       </div>
-      ${middle.length ? `<details class="stops-toggle"><summary>${middle.length} stop${middle.length > 1 ? 's' : ''} in between</summary>
+      ${middle.length ? `<details class="stops-toggle" data-key="${esc(`${t.id}-${li}-stops`)}"><summary>${middle.length} stop${middle.length > 1 ? 's' : ''} in between</summary>
         <ol class="stops">${leg.stops.map((s) => `<li><span>${esc(s.name)}</span>${s.time ? `<time>${clock(s.time)}</time>` : ''}</li>`).join('')}</ol></details>` : '<p class="meta">Non-stop</p>'}
-      ${leg.alerts.map((a) => `<p class="alert-line">${ALERT_SVG}<span>${esc(a.title)}</span></p>`).join('')}
+      ${legAlerts(t, li, leg.alerts)}
     </div></div>`;
   }).join('');
 }

@@ -79,3 +79,13 @@ test('nearby understands STOP_MEANS_LIST and sorts by distance', () => {
   ] });
   assert.deepEqual(near.map((s) => s.name), ['Town Hall', 'Wynyard']);
 });
+
+test('station names drop a platform that live data puts in the name', () => {
+  const name = (origin) => n.trips({ journeys: [{ legs: [{
+    duration: 600, origin: { ...origin, departureTimePlanned: iso(5) },
+    destination: { name: 'Central Station', arrivalTimePlanned: iso(15) },
+    transportation: { disassembledName: 'T8', product: { class: 1 } },
+  }] }] }, { now: t0 })[0].legs[0].from;
+  assert.equal(name({ name: 'Beverly Hills Station, Platform 1', parent: { disassembledName: 'Beverly Hills Station, Platform 1' } }), 'Beverly Hills');
+  assert.equal(name({ name: 'Wynyard Station, Platform 4, Sydney', disassembledName: 'Platform 4' }), 'Wynyard');
+});
