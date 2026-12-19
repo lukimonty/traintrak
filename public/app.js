@@ -77,13 +77,16 @@ function lineBadge(line) {
 const WALK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.5 5.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM9.8 8.9 7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3A7.3 7.3 0 0 0 19 13v-2a5 5 0 0 1-4.3-2.4l-1-1.6a2 2 0 0 0-1.7-1c-.3 0-.5 0-.8.1L6 8.3V13h2V9.6l1.8-.7"/></svg>';
 const ALERT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M1 21h22L12 2 1 21Zm12-3h-2v-2h2v2Zm0-4h-2v-4h2v4Z"/></svg>';
 
+// The line badge (T8, M1, L2) already says the mode; fall back to the mode icon only when there's no line code.
+const lineMark = (leg) => (leg.line.code ? lineBadge(leg.line) : modeIcon(leg.line.mode || leg.mode));
+
 function legsRow(trip) {
   const parts = [];
   for (const leg of trip.legs) {
     if (leg.mode === 'walk') {
       if (leg.durationMin > 0) parts.push(`<span class="walk">${WALK_SVG}<span>${leg.durationMin}<span class="sr-only"> minute walk</span></span></span>`);
     } else {
-      parts.push(`<span class="legs-row">${modeIcon(leg.line.mode || leg.mode)}${lineBadge(leg.line)}</span>`);
+      parts.push(`<span class="legs-row">${lineMark(leg)}</span>`);
     }
   }
   return `<span class="legs-row">${parts.join('<span class="sep" aria-hidden="true">›</span>')}</span>`;
@@ -505,7 +508,7 @@ function legsDetail(t) {
     const arr = leg.arrEstimated ?? leg.arrPlanned;
     const middle = leg.stops.slice(1, -1);
     return `<div class="leg"><span class="leg-stripe" style="background:${esc(leg.line.colour)}"></span><div>
-      <div class="leg-head">${modeIcon(leg.line.mode || leg.mode)}${lineBadge(leg.line)}<span>${esc(leg.towards ? `to ${leg.towards}` : leg.lineName)}</span>${leg.cancelled ? '<span class="status status-cancelled">Cancelled</span>' : ''}</div>
+      <div class="leg-head">${lineMark(leg)}<span>${esc(leg.towards ? `to ${leg.towards}` : leg.lineName)}</span>${leg.cancelled ? '<span class="status status-cancelled">Cancelled</span>' : ''}</div>
       <div class="leg-times">
         ${legStop(dep, leg.from, leg.platform)}
         ${legStop(arr, leg.to, leg.arrivalPlatform)}
