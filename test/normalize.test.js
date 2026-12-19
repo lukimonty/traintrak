@@ -89,3 +89,13 @@ test('station names drop a platform that live data puts in the name', () => {
   assert.equal(name({ name: 'Beverly Hills Station, Platform 1', parent: { disassembledName: 'Beverly Hills Station, Platform 1' } }), 'Beverly Hills');
   assert.equal(name({ name: 'Wynyard Station, Platform 4, Sydney', disassembledName: 'Platform 4' }), 'Wynyard');
 });
+
+test('stop search names a station, not its suburb', () => {
+  const [central, epping] = n.stops({ locations: [
+    { id: '200060', type: 'stop', name: 'Central Station, Sydney', disassembledName: 'Central Station', isBest: true, matchQuality: 900,
+      parent: { id: '95301001', name: 'Sydney', disassembledName: 'Sydney', type: 'locality' }, productClasses: [1, 2, 4] },
+    { id: '212110', type: 'stop', name: 'Epping Station, Epping', parent: { name: 'Epping', type: 'locality' }, productClasses: [1, 2] },
+  ] });
+  assert.equal(central.name, 'Central');
+  assert.equal(epping.name, 'Epping');
+});

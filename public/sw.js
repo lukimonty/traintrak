@@ -1,6 +1,6 @@
 // App-shell cache so the app opens offline. Live data (/api) is never cached here:
 // the app keeps its own last copy of each trip and labels it as not live.
-const VERSION = 'tt-v2';
+const VERSION = 'tt-v3';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-180.png'];
 
 self.addEventListener('install', (e) => {

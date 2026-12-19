@@ -16,6 +16,7 @@ const store = {
 
 const state = {
   demo: false,
+  tab: store.get('tab', 'home') === 'saved' ? 'saved' : 'home',
   saved: store.get('saved', []),
   editing: false,
   from: null,
@@ -270,15 +271,16 @@ const tripKey = (from, to) => `${from}>${to}`;
 const findSaved = (from, to) => state.saved.find((s) => s.from.id === from && s.to.id === to);
 
 function renderSaved() {
-  const section = $('#saved-section');
   const list = $('#saved-list');
   const edit = $('#edit-saved');
-  section.hidden = state.saved.length === 0;
-  edit.hidden = state.saved.length === 0;
-  if (!state.saved.length) state.editing = false;
+  const empty = state.saved.length === 0;
+  $('#saved-empty').hidden = !empty;
+  list.hidden = empty;
+  $('#saved-updated').hidden = empty;
+  edit.hidden = empty;
+  if (empty) state.editing = false;
   edit.textContent = state.editing ? 'Done' : 'Edit';
   edit.setAttribute('aria-pressed', String(state.editing));
-  $('#search-title').textContent = state.saved.length ? 'New trip' : 'Plan a trip';
 
   list.innerHTML = state.saved.map((s, i) => {
     const data = state.savedData.get(s.id);
@@ -531,7 +533,7 @@ $('#results-list').addEventListener('click', (e) => {
 
 $('#back-btn').addEventListener('click', () => {
   if (history.state?.view === 'results') history.back();
-  else { history.replaceState(null, '', '#/'); showView('home'); }
+  else { history.replaceState(null, '', tabHash(state.tab)); showView(state.tab); }
 });
 $('#reverse-btn').addEventListener('click', () => {
   const { from, to, when } = state.current;
@@ -604,7 +606,7 @@ $('#backup-copy').addEventListener('click', async () => {
 function importFromHash() {
   const m = location.hash.match(/^#import=([\w-]+)$/);
   if (!m) return false;
-  history.replaceState(null, '', '#/');
+  history.replaceState(null, '', '#/saved');
   try {
     const items = JSON.parse(b64url.dec(m[1]));
     const incoming = items.map((x) => ({
@@ -636,19 +638,27 @@ function toast(message, actionLabel, action) {
 }
 
 // ---------- views, routing, refresh loop ----------
+const tabHash = (tab) => (tab === 'saved' ? '#/saved' : '#/');
+
 function showView(name) {
-  $('#view-home').hidden = name !== 'home';
-  $('#view-results').hidden = name !== 'results';
-  if (name === 'home') {
-    document.title = 'Train Tracker';
+  for (const v of ['home', 'saved', 'results']) $(`#view-${v}`).hidden = name !== v;
+  if (name !== 'results') {
+    state.tab = name;
+    store.set('tab', name);
     state.current = null;
-    renderSaved();
-    refreshSaved();
+    document.title = name === 'saved' ? 'Saved trips · Train Tracker' : 'Train Tracker';
   }
+  for (const t of document.querySelectorAll('.tabbar .tab')) {
+    if (t.dataset.tab === name) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+  }
+  if (name === 'saved') { renderSaved(); refreshSaved(); }
+  if (name !== 'results') window.scrollTo(0, 0);
 }
 
 function route() {
-  if (importFromHash()) { showView('home'); return; }
+  if (importFromHash()) { showView('saved'); return; }
+  if (location.hash === '#/saved') { showView('saved'); return; }
+  if (location.hash === '#/' || location.hash === '#') { showView('home'); return; }
   const m = location.hash.match(/^#\/trip\?(.*)$/);
   if (m) {
     const p = new URLSearchParams(m[1]);
@@ -656,7 +666,9 @@ function route() {
     const to = { id: p.get('to'), name: p.get('toName') || p.get('to'), modes: [] };
     if (from.id && to.id) { openTrip(from, to, p.get('when') ? Number(p.get('when')) : null, { push: false }); return; }
   }
-  showView('home');
+  // No page in the link: open the tab used last.
+  history.replaceState(null, '', tabHash(state.tab));
+  showView(state.tab);
 }
 window.addEventListener('popstate', route);
 
@@ -677,7 +689,7 @@ function tick(force = false) {
   const due = force || Date.now() - lastFetch >= REFRESH_MS;
   if (state.current) {
     if (due && !state.current.when) { lastFetch = Date.now(); refreshResults(); } else renderResults();
-  } else if (!$('#view-home').hidden) {
+  } else if (!$('#view-saved').hidden) {
     if (due) { lastFetch = Date.now(); refreshSaved(); } else renderSaved();
   }
 }
