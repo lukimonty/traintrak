@@ -16,7 +16,6 @@ const store = {
 
 const state = {
   demo: false,
-  tab: store.get('tab', 'home') === 'saved' ? 'saved' : 'home',
   saved: store.get('saved', []),
   editing: false,
   from: null,
@@ -240,7 +239,9 @@ function submitSearch() {
   if (!state.from) { err.textContent = 'Choose a station to leave from.'; fromInput.focus(); return; }
   if (!state.to) { err.textContent = 'Choose where you are going.'; toInput.focus(); return; }
   if (state.from.id === state.to.id) { err.textContent = 'Origin and destination are the same.'; return; }
-  openTrip(state.from, state.to, chosenWhen());
+  const fromSheet = history.state?.sheet;
+  closeSheet({ silent: true });
+  openTrip(state.from, state.to, chosenWhen(), { replace: fromSheet });
 }
 
 // Nearest station: on tap, and as the default origin when location is already allowed.
@@ -277,6 +278,7 @@ function renderSaved() {
   $('#saved-empty').hidden = !empty;
   list.hidden = empty;
   $('#saved-updated').hidden = empty;
+  renderSavedAlerts();
   edit.hidden = empty;
   if (empty) state.editing = false;
   edit.textContent = state.editing ? 'Done' : 'Edit';
@@ -304,8 +306,6 @@ function renderSaved() {
         ${later ? `<span class="clock">Then ${later}</span>` : ''}
         ${cancelledFirst.length ? `<span class="status status-cancelled">${cancelledFirst.map((t) => clock(t.depPlanned)).join(', ')} cancelled</span>` : ''}`;
     }
-    const alerts = trips.flatMap((t) => t.alerts);
-    const alert = alerts[0] ? `<span class="alert-line">${ALERT_SVG}<span>${esc(alerts[0].title)}</span></span>` : '';
     const editBtns = state.editing ? `<div class="saved-edit">
         <button class="icon-btn" type="button" data-act="up" data-i="${i}" aria-label="Move ${esc(s.name)} up" ${i === 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 8-6 6 1.4 1.4 4.6-4.6 4.6 4.6L18 14z"/></svg></button>
         <button class="icon-btn" type="button" data-act="down" data-i="${i}" aria-label="Move ${esc(s.name)} down" ${i === state.saved.length - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 16 6-6-1.4-1.4-4.6 4.6-4.6-4.6L6 10z"/></svg></button>
@@ -318,7 +318,6 @@ function renderSaved() {
         <span class="saved-head"><span class="saved-name">${esc(s.name)}</span></span>
         <span class="saved-route">${esc(s.from.name)} → ${esc(s.to.name)}</span>
         <span class="saved-next">${body}</span>
-        ${alert}
       </button>
       ${editBtns}
     </li>`;
@@ -330,6 +329,30 @@ function renderSaved() {
   $('#saved-updated').textContent = newest
     ? `${anyStale ? 'Not live: saved copy from' : 'Updated'} ${clockSecFmt.format(newest)}${state.demo ? ' · demo data' : ''}`
     : '';
+}
+
+// Warnings for the saved trips, listed once under them, each collapsed to its title.
+function renderSavedAlerts() {
+  const byId = new Map();
+  for (const s of state.saved) {
+    for (const t of upcoming(state.savedData.get(s.id)?.trips)) {
+      for (const a of t.alerts) {
+        const k = a.id || a.title;
+        if (!byId.has(k)) byId.set(k, { ...a, trips: new Set() });
+        byId.get(k).trips.add(s.name);
+      }
+    }
+  }
+  const alerts = [...byId.values()];
+  const box = $('#saved-alerts');
+  const openKeys = new Set([...box.querySelectorAll('details[open]')].map((d) => d.dataset.key));
+  box.innerHTML = alerts.length ? `<h2 class="section-title">Service alerts</h2><div class="alerts">${alerts.map((a) => {
+    const key = a.id || a.title;
+    return `<details class="alert" data-key="${esc(key)}"${openKeys.has(key) ? ' open' : ''}>
+      <summary>${ALERT_SVG}<span class="alert-text"><span>${esc(a.title)}</span><span class="alert-trips">${esc([...a.trips].join(', '))}</span></span></summary>
+      ${a.body ? `<p>${esc(a.body)}</p>` : ''}${a.url ? `<p><a href="${esc(a.url)}" target="_blank" rel="noopener">More information</a></p>` : ''}
+    </details>`;
+  }).join('')}</div>` : '';
 }
 
 $('#saved-list').addEventListener('click', (e) => {
@@ -381,14 +404,14 @@ async function refreshSaved() {
 }
 
 // ---------- results ----------
-function openTrip(from, to, when, { push = true } = {}) {
+function openTrip(from, to, when, { push = true, replace = false } = {}) {
   state.current = { from, to, when };
   state.results = null;
   state.open.clear();
   if (push) {
     const qs = new URLSearchParams({ from: from.id, fromName: from.name, to: to.id, toName: to.name });
     if (when) qs.set('when', String(when));
-    history.pushState({ view: 'results' }, '', `#/trip?${qs}`);
+    history[replace ? 'replaceState' : 'pushState']({ view: 'results' }, '', `#/trip?${qs}`);
   }
   showView('results');
   renderResults();
@@ -533,7 +556,7 @@ $('#results-list').addEventListener('click', (e) => {
 
 $('#back-btn').addEventListener('click', () => {
   if (history.state?.view === 'results') history.back();
-  else { history.replaceState(null, '', tabHash(state.tab)); showView(state.tab); }
+  else { history.replaceState(null, '', '#/'); showView('home'); }
 });
 $('#reverse-btn').addEventListener('click', () => {
   const { from, to, when } = state.current;
@@ -606,7 +629,7 @@ $('#backup-copy').addEventListener('click', async () => {
 function importFromHash() {
   const m = location.hash.match(/^#import=([\w-]+)$/);
   if (!m) return false;
-  history.replaceState(null, '', '#/saved');
+  history.replaceState(null, '', '#/');
   try {
     const items = JSON.parse(b64url.dec(m[1]));
     const incoming = items.map((x) => ({
@@ -638,27 +661,46 @@ function toast(message, actionLabel, action) {
 }
 
 // ---------- views, routing, refresh loop ----------
-const tabHash = (tab) => (tab === 'saved' ? '#/saved' : '#/');
-
 function showView(name) {
-  for (const v of ['home', 'saved', 'results']) $(`#view-${v}`).hidden = name !== v;
-  if (name !== 'results') {
-    state.tab = name;
-    store.set('tab', name);
+  $('#view-home').hidden = name !== 'home';
+  $('#view-results').hidden = name !== 'results';
+  $('#new-trip-btn').hidden = name !== 'home';
+  if (name === 'home') {
+    document.title = 'Train Tracker';
     state.current = null;
-    document.title = name === 'saved' ? 'Saved trips · Train Tracker' : 'Train Tracker';
+    renderSaved();
+    refreshSaved();
   }
-  for (const t of document.querySelectorAll('.tabbar .tab')) {
-    if (t.dataset.tab === name) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
-  }
-  if (name === 'saved') { renderSaved(); refreshSaved(); }
-  if (name !== 'results') window.scrollTo(0, 0);
 }
 
+// ---------- new trip sheet ----------
+// Opens over Home. It adds a history entry so the phone's back gesture closes it.
+const sheet = $('#search-sheet');
+function openSheet() {
+  if (sheet.open) return;
+  history.pushState({ sheet: true }, '', '#/new');
+  sheet.showModal();
+  if (!state.from) fromInput.focus(); else toInput.focus();
+}
+function closeSheet({ silent = false } = {}) {
+  if (!sheet.open) return;
+  sheet.close();
+  if (!silent && history.state?.sheet) history.back();
+}
+$('#new-trip-btn').addEventListener('click', openSheet);
+$('#sheet-close').addEventListener('click', () => closeSheet());
+sheet.addEventListener('cancel', (e) => { e.preventDefault(); closeSheet(); });
+sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
+
 function route() {
-  if (importFromHash()) { showView('saved'); return; }
-  if (location.hash === '#/saved') { showView('saved'); return; }
-  if (location.hash === '#/' || location.hash === '#') { showView('home'); return; }
+  if (importFromHash()) { showView('home'); return; }
+  if (sheet.open && !history.state?.sheet) sheet.close();
+  if (location.hash === '#/new') {
+    // Reloaded or came forward onto the sheet: show Home with the sheet open.
+    showView('home');
+    if (!sheet.open) { history.replaceState({ sheet: true }, '', '#/new'); sheet.showModal(); }
+    return;
+  }
   const m = location.hash.match(/^#\/trip\?(.*)$/);
   if (m) {
     const p = new URLSearchParams(m[1]);
@@ -666,9 +708,7 @@ function route() {
     const to = { id: p.get('to'), name: p.get('toName') || p.get('to'), modes: [] };
     if (from.id && to.id) { openTrip(from, to, p.get('when') ? Number(p.get('when')) : null, { push: false }); return; }
   }
-  // No page in the link: open the tab used last.
-  history.replaceState(null, '', tabHash(state.tab));
-  showView(state.tab);
+  showView('home');
 }
 window.addEventListener('popstate', route);
 
@@ -689,7 +729,7 @@ function tick(force = false) {
   const due = force || Date.now() - lastFetch >= REFRESH_MS;
   if (state.current) {
     if (due && !state.current.when) { lastFetch = Date.now(); refreshResults(); } else renderResults();
-  } else if (!$('#view-saved').hidden) {
+  } else if (!$('#view-home').hidden) {
     if (due) { lastFetch = Date.now(); refreshSaved(); } else renderSaved();
   }
 }
